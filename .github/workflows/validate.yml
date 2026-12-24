@@ -1,0 +1,54 @@
+name: Validate Azure ML project
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Check Python syntax
+        run: python -m py_compile train.py
+
+  azure-check:
+    needs: validate
+    # Never runs for pull requests, so they cannot request Azure access
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Azure Login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check Azure ML workspace
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          WORKSPACE: ${{ vars.AZURE_ML_WORKSPACE }}
+        run: |
+          az extension add --name ml --yes
+          az ml workspace show \
+            --name "$WORKSPACE" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "{Workspace:name, ResourceGroup:resource_group, Location:location}" \
+            --output table
