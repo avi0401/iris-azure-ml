@@ -1,0 +1,24 @@
+name: Test the model
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install packages
+        run: pip install -r requirements.txt
+      - name: Train the model
+        run: python train.py
+      - name: Test the model
+        run: python tests/test_model.py
