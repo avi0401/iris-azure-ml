@@ -71,6 +71,13 @@ def main():
             model,
             str(model_dir),
             signature=infer_signature(X_train, model.predict(X_train)),
+            # The azureml packages are needed to serve the model on an endpoint
+            pip_requirements=[
+                "mlflow==2.15.1", "scikit-learn==1.5.2", "pandas==2.2.3",
+                "numpy==1.26.4", "setuptools<81",
+                "azureml-inference-server-http", "azureml-ai-monitoring",
+                "azureml-core",
+            ],
         )
         print(f"Model saved to {model_dir}")
 
