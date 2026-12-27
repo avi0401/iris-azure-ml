@@ -1,0 +1,45 @@
+name: deploy-one-environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      WS: ${{ vars.AZURE_ML_WORKSPACE }}
+      EP: ${{ vars.ENDPOINT_NAME }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: az extension add --name ml --yes
+      - name: Create the endpoint if it is missing
+        run: |
+          az ml online-endpoint show -n "$EP" -g "$RG" -w "$WS" ||
+            az ml online-endpoint create -n "$EP" -f aml/endpoint.yml \
+              -g "$RG" -w "$WS"
+      - name: Deploy the latest model
+        run: |
+          az ml online-deployment create -f aml/deployment.yml \
+            --endpoint-name "$EP" --all-traffic -g "$RG" -w "$WS"
+      - name: Smoke test
+        run: |
+          az ml online-endpoint invoke -n "$EP" \
+            --request-file request.json -g "$RG" -w "$WS"
+      - name: Remove non-production endpoint to save credit
+        if: inputs.environment != 'prod'
+        run: az ml online-endpoint delete -n "$EP" --yes -g "$RG" -w "$WS"
