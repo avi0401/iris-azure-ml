@@ -1,0 +1,41 @@
+name: Train on Azure ML
+
+on:
+  push:
+    branches: [main]
+    paths: ["train.py", "conda.yml", "train-job.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      WS: ${{ vars.AZURE_ML_WORKSPACE }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Install the Azure ML CLI
+        run: az extension add --name ml --yes
+      - name: Submit the training job and wait
+        run: |
+          JOB=$(az ml job create -f train-job.yml \
+            -g "$RG" -w "$WS" --query name -o tsv)
+          az ml job stream -n "$JOB" -g "$RG" -w "$WS"
+          STATUS=$(az ml job show -n "$JOB" -g "$RG" -w "$WS" \
+            --query status -o tsv)
+          test "$STATUS" = "Completed"
+          echo "JOB=$JOB" >> "$GITHUB_ENV"
+      - name: Register the model
+        run: |
+          az ml model create --name iris-classifier-gha \
+            --type mlflow_model -g "$RG" -w "$WS" \
+            --path "azureml://jobs/$JOB/outputs/artifacts/paths/outputs/model"
